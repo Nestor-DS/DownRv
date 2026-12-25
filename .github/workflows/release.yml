@@ -66,7 +66,7 @@ jobs:
             ${{ steps.installer.outputs.path }}.sha256
           generate_release_notes: true
           body: |
-            **downRv v${{ github.ref_name }}** — Windows 10/11 x64
+            **downRv ${{ github.ref_name }}** — Windows 10/11 x64
 
             ### Descargas
             - **Instalador:** `${{ steps.installer.outputs.name }}` (recomendado; `yt-dlp` y `ffmpeg` se instalan y verifican con SHA-256 desde la app)
