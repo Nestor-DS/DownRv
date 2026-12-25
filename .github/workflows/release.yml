@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Prepare artifact and SHA-256
+        id: package
+        shell: pwsh
+        run: |
+          $src = "target/release/downrv.exe"
+          $dst = "target/release/downRv.exe"
+          if (Test-Path -LiteralPath $src) {
+            Move-Item -LiteralPath $src -Destination $dst -Force
+          }
+          $hash = (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  downRv.exe" | Set-Content -LiteralPath "target/release/downRv.exe.sha256" -Encoding utf8NoBOM
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "SHA-256: $hash"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/release/downRv.exe
+            target/release/downRv.exe.sha256
+          generate_release_notes: true
+          body: |
+            **downRv** — Windows 10/11 x64
+
+            Verificación de integridad:
+            ```
+            ${{ steps.package.outputs.sha256 }}  downRv.exe
+            ```
+            Comprueba el hash con:
+            ```powershell
+            Get-FileHash .\downRv.exe -Algorithm SHA256
+            ```

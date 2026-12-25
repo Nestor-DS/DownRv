@@ -1,0 +1,63 @@
+[package]
+name = "downrv"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+authors = ["downRv Engineering"]
+description = "Orquestador nativo y seguro de descargas multimedia para Windows 10/11 x64"
+license = "MIT"
+
+[dependencies]
+# Interfaz gráfica nativa (modo inmediato, backend OpenGL/Glow en Windows)
+eframe = { version = "0.27.2", default-features = true }
+egui = "0.27.2"
+
+# Runtime asíncrono, procesos hijos sin bloqueo, canales y cancelación
+tokio = { version = "1.37", features = [
+    "rt-multi-thread",
+    "macros",
+    "process",
+    "io-util",
+    "sync",
+    "time",
+    "fs",
+] }
+tokio-util = "0.7"
+
+# Serialización / Deserialización JSON (configuración y salida -J de yt-dlp)
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Validación estricta de URLs y expresiones regulares
+url = "2.5"
+regex = "1.10"
+
+# Persistencia transaccional embebida (compila SQLite en C dentro del binario MSVC)
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+# Observabilidad y logs en archivo rotativo diario
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2"
+
+# Descarga segura de binarios oficiales (usa Win32 SChannel TLS nativo) y verificación SHA-256
+reqwest = { version = "0.12", features = ["json"] }
+sha2 = "0.10"
+hex = "0.4"
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
+
+# Utilidades de sistema Windows, portapapeles, diálogos nativos, fechas, IDs y manejo de errores
+arboard = { version = "3.7", default-features = false }
+directories = "5.0"
+rfd = "0.14"
+uuid = { version = "1.8", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1.0"
+thiserror = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

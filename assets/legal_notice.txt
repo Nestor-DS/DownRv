@@ -1,0 +1,32 @@
+AVISO LEGAL Y CONDICIONES DE USO — downRv
+=========================================
+
+1. Naturaleza del software
+downRv es una aplicación de escritorio que actúa exclusivamente como interfaz
+gráfica local para ejecutar herramientas externas (yt-dlp y ffmpeg) en el
+equipo del usuario. downRv no aloja, almacena en servidores propios, indexa ni
+distribuye contenido multimedia de terceros.
+
+2. Uso permitido
+Esta herramienta solo debe utilizarse para gestionar contenido:
+- Propio del usuario.
+- De dominio público.
+- Distribuido bajo licencias abiertas que permitan su descarga (ej. Creative Commons).
+- Con autorización expresa del titular de los derechos de autor.
+
+3. Responsabilidad del usuario
+El usuario asume la responsabilidad exclusiva por el uso que dé a la aplicación,
+incluyendo el cumplimiento de la legislación de propiedad intelectual aplicable
+y de los términos de servicio de cada plataforma desde la que interactúe.
+
+4. Herramientas de terceros
+downRv facilita la gestión de binarios externos de terceros (yt-dlp y ffmpeg),
+los cuales mantienen sus propias licencias y términos de uso. El usuario puede
+verificarlos, actualizarlos o eliminarlos en cualquier momento desde Ajustes.
+
+5. Exclusión de garantías y limitación de responsabilidad
+El software se proporciona "tal cual" ("as is"), sin garantías expresas o
+implícitas de funcionamiento ininterrumpido o idoneidad para un fin particular.
+El desarrollador no asume responsabilidad por daños directos o indirectos,
+fallos de terceros, bloqueos de cuenta o pérdida de archivos derivados del uso
+o mal uso de esta herramienta.

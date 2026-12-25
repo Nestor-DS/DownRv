@@ -1,0 +1,6 @@
+/target/
+/resources/
+/installer/dist/
+*.log
+.downrv_data/
+.downrv_local/
