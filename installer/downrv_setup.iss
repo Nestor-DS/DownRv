@@ -31,8 +31,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\resources\yt-dlp.exe"; DestDir: "{app}\resources"; Flags: ignoreversion
-Source: "..\resources\ffmpeg.exe"; DestDir: "{app}\resources"; Flags: ignoreversion
+Source: "..\resources\yt-dlp.exe"; DestDir: "{app}\resources"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\resources\ffmpeg.exe"; DestDir: "{app}\resources"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\resources\ffprobe.exe"; DestDir: "{app}\resources"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\assets\legal_notice.txt"; DestDir: "{app}\assets"; Flags: ignoreversion
 

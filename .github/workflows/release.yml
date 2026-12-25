@@ -39,21 +39,44 @@ jobs:
           "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Write-Host "SHA-256: $hash"
 
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build Windows installer
+        id: installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\downrv_setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $artifact = Get-ChildItem -Path "installer\dist" -Filter "*.exe" | Select-Object -First 1
+          $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($artifact.Name)" | Set-Content -LiteralPath "$($artifact.FullName).sha256" -Encoding utf8NoBOM
+          "path=$($artifact.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "name=$($artifact.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             target/release/downRv.exe
             target/release/downRv.exe.sha256
+            ${{ steps.installer.outputs.path }}
+            ${{ steps.installer.outputs.path }}.sha256
           generate_release_notes: true
           body: |
-            **downRv** — Windows 10/11 x64
+            **downRv v${{ github.ref_name }}** — Windows 10/11 x64
 
-            Verificación de integridad:
+            ### Descargas
+            - **Instalador:** `${{ steps.installer.outputs.name }}` (recomendado; `yt-dlp` y `ffmpeg` se instalan y verifican con SHA-256 desde la app)
+            - **Portable:** `downRv.exe`
+
+            ### Verificación de integridad
             ```
+            ${{ steps.installer.outputs.sha256 }}  ${{ steps.installer.outputs.name }}
             ${{ steps.package.outputs.sha256 }}  downRv.exe
             ```
-            Comprueba el hash con:
             ```powershell
-            Get-FileHash .\downRv.exe -Algorithm SHA256
+            Get-FileHash .\${{ steps.installer.outputs.name }} -Algorithm SHA256
             ```
