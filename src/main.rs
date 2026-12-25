@@ -56,9 +56,12 @@ fn main() -> Result<()> {
         evt_tx,
         Arc::clone(&repaint_slot),
     );
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
+        .context("No se pudo cargar el icono de la aplicación")?;
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("downRv - Gestor Seguro de Descargas Multimedia")
+            .with_icon(Arc::new(icon))
             .with_inner_size([1120.0, 760.0])
             .with_min_inner_size([860.0, 580.0]),
         ..Default::default()

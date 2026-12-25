@@ -19,6 +19,8 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=dist
 OutputBaseFilename=downRv_Setup_v{#MyAppVersion}_win64
+SetupIconFile=..\assets\icon.ico
+UninstallDisplayIcon={app}\assets\icon.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -35,10 +37,11 @@ Source: "..\resources\yt-dlp.exe"; DestDir: "{app}\resources"; Flags: ignorevers
 Source: "..\resources\ffmpeg.exe"; DestDir: "{app}\resources"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\resources\ffprobe.exe"; DestDir: "{app}\resources"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\assets\legal_notice.txt"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "..\assets\icon.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\icon.ico"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\assets\icon.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
