@@ -2,7 +2,7 @@
 ; Compilar tras ejecutar `cargo build --release` y colocar yt-dlp.exe + ffmpeg.exe en .\resources\
 
 #define MyAppName "downRv"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.1"
 #define MyAppPublisher "downRv Engineering"
 #define MyAppExeName "downrv.exe"
 
