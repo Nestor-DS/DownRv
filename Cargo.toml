@@ -6,6 +6,8 @@ rust-version = "1.75"
 authors = ["downRv Engineering"]
 description = "Orquestador nativo y seguro de descargas multimedia para Windows 10/11 x64"
 license = "MIT"
+repository = "https://github.com/Nestor-DS/DownRv"
+homepage = "https://github.com/Nestor-DS/DownRv"
 
 [dependencies]
 # Interfaz gráfica nativa (modo inmediato, backend OpenGL/Glow en Windows)
