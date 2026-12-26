@@ -145,10 +145,42 @@ pub fn build_probe_args(raw_url: &str) -> Result<Vec<OsString>, ValidationError>
         OsString::from("--no-cookies"),
         OsString::from("--no-cache-dir"),
         OsString::from("--no-warnings"),
+        OsString::from("--socket-timeout"),
+        OsString::from("30"),
         OsString::from("--dump-single-json"),
         OsString::from("--"),
         OsString::from(clean_url),
     ])
+}
+
+pub fn build_playlist_probe_args(raw_url: &str) -> Result<Vec<OsString>, ValidationError> {
+    let clean_url = validate_single_url(raw_url)?;
+    Ok(vec![
+        OsString::from("--encoding"),
+        OsString::from("utf-8"),
+        OsString::from("--flat-playlist"),
+        OsString::from("--yes-playlist"),
+        OsString::from("--no-cookies"),
+        OsString::from("--no-cache-dir"),
+        OsString::from("--no-warnings"),
+        OsString::from("--socket-timeout"),
+        OsString::from("30"),
+        OsString::from("--dump-single-json"),
+        OsString::from("--"),
+        OsString::from(clean_url),
+    ])
+}
+
+pub fn is_playlist_url(raw_url: &str) -> bool {
+    let lower = raw_url.to_ascii_lowercase();
+    if lower.contains("/playlist") || lower.contains("/sets/") || lower.contains("/album/") {
+        return true;
+    }
+    if lower.contains("list=") {
+        let is_watch = lower.contains("youtube.com/watch") || lower.contains("youtu.be/");
+        return !is_watch;
+    }
+    false
 }
 pub fn build_download_args(
     raw_url: &str,
@@ -175,6 +207,10 @@ pub fn build_download_args(
         ),
         OsString::from("--max-filesize"),
         OsString::from(format!("{}M", config.max_filesize_mb.clamp(10, 51_200))),
+        OsString::from("--retries"),
+        OsString::from("10"),
+        OsString::from("--fragment-retries"),
+        OsString::from("10"),
         OsString::from("--ffmpeg-location"),
         safe_ffmpeg.into_os_string(),
         OsString::from("--paths"),
@@ -185,7 +221,7 @@ pub fn build_download_args(
     match selection {
         FormatSelection::BestVideoAudio => {
             args.push(OsString::from("-f"));
-            args.push(OsString::from("bestvideo+bestaudio/best"));
+            args.push(OsString::from("bv*+ba/b"));
             args.push(OsString::from("--merge-output-format"));
             args.push(OsString::from("mp4"));
         }
@@ -209,7 +245,7 @@ pub fn build_download_args(
             let clamped_h = (*height).clamp(144, 4320);
             args.push(OsString::from("-f"));
             args.push(OsString::from(format!(
-                "bestvideo[height<={0}]+bestaudio/best[height<={0}]/best",
+                "bv*[height<={0}]+ba/b[height<={0}]/bv*+ba/b",
                 clamped_h
             )));
             args.push(OsString::from("--merge-output-format"));

@@ -1,4 +1,5 @@
 pub mod theme;
+pub mod i18n;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use eframe::egui::{self, Align, Color32, Layout, Margin, Pos2, Rect, RichText, Sense, Vec2};
@@ -19,7 +20,7 @@ use crate::ui::theme::{
     control_segmentado_inline, fila_acotada, fila_izquierda_derecha, grupo,
     hoja_modal, linea_divisoria, medir_control_segmentado,
     pintar_control_segmentado_en_rect, pintar_marca_downrv, render_custom_pill,
-    render_status_pill, set_theme_mode, titulo_seccion, truncate_text, bg_elevated,
+    render_status_pill_lang, set_theme_mode, titulo_seccion, truncate_text, bg_elevated,
     bg_window, accent, color_ok, hairline_color, color_warn, color_err,
     text_primary, text_secondary,
 };
@@ -324,7 +325,16 @@ impl DownRvApp {
                     }
                 }
                 WorkerEvent::TaskAdded(task) => {
-                    self.tasks.insert(0, task);
+                    if let Some(g) = &task.group {
+                        if let Some(pos) = self.tasks.iter().rposition(|t| t.group.as_ref() == Some(g)) {
+                            self.tasks.insert(pos + 1, task);
+                        } else {
+                            // place new group block at top, but keep its internal order
+                            self.tasks.insert(0, task);
+                        }
+                    } else {
+                        self.tasks.insert(0, task);
+                    }
                 }
                 WorkerEvent::TaskStatusChanged {
                     task_id,
@@ -396,17 +406,27 @@ impl DownRvApp {
     fn enqueue_single_url(&mut self) {
         match validate_single_url(&self.single_url_input) {
             Ok(clean_url) => {
-                let _ = self.cmd_tx.send(UiCommand::EnqueueDownloads {
-                    urls: vec![clean_url],
-                    format: self.preset_choice.to_format_selection(),
-                    known_title: None,
-                });
+                if crate::downloader::validation::is_playlist_url(&clean_url) {
+                    let _ = self.cmd_tx.send(UiCommand::EnqueuePlaylist {
+                        url: clean_url,
+                        format: self.preset_choice.to_format_selection(),
+                    });
+                } else {
+                    let _ = self.cmd_tx.send(UiCommand::EnqueueDownloads {
+                        urls: vec![clean_url],
+                        format: self.preset_choice.to_format_selection(),
+                        known_title: None,
+                        group: None,
+                        output_dir: None,
+                    });
+                }
                 self.single_url_input.clear();
                 self.status_banner = None;
                 self.active_tab = ActiveTab::Queue;
             }
             Err(err) => {
-                self.status_banner = Some((true, format!("Enlace inválido: {}", err)));
+                let s = crate::ui::i18n::S::new(self.config.language);
+                self.status_banner = Some((true, format!("{}: {}", s.invalid_link(), err)));
             }
         }
     }
@@ -654,6 +674,8 @@ impl DownRvApp {
                                 urls: batch.valid_urls,
                                 format: self.preset_choice.to_format_selection(),
                                 known_title: None,
+                                group: None,
+                                output_dir: None,
                             });
                             if batch.rejected.is_empty() {
                                 self.batch_urls_input.clear();
@@ -686,18 +708,23 @@ impl DownRvApp {
         });
     }
     fn render_queue_section(&mut self, ui: &mut egui::Ui) {
+        let s = crate::ui::i18n::S::new(self.config.language);
         let has_completed = self
             .tasks
             .iter()
             .any(|t| !t.status.is_unfinished());
+        let _active = self.tasks.iter().filter(|t| matches!(t.status, TaskStatus::Downloading|TaskStatus::Analyzing|TaskStatus::Merging|TaskStatus::Pending)).count();
+        let done = self.tasks.iter().filter(|t| matches!(t.status, TaskStatus::Completed)).count();
+        let total = self.tasks.len();
+        let title = if total == 0 { s.queue().to_string() } else { format!("{}  •  {} {} / {} {}", s.queue(), done, s.of(), total, "total") };
         fila_izquierda_derecha(
             ui,
             26.0,
             |ui| {
-                titulo_seccion(ui, "Cola de descargas");
+                titulo_seccion(ui, &title);
             },
             |ui| {
-                if has_completed && ui.small_button("Borrar completadas").clicked() {
+                if has_completed && ui.small_button(if s.is_es(){"Borrar completadas"} else {"Clear completed"}).clicked() {
                     self.tasks.retain(|t| t.status.is_unfinished());
                 }
             },
@@ -707,13 +734,13 @@ impl DownRvApp {
                 ui.vertical_centered(|ui| {
                     ui.add_space(16.0);
                     ui.label(
-                        RichText::new("La cola de descargas está vacía")
+                        RichText::new(s.no_downloads())
                             .size(14.5)
                             .strong()
                             .color(text_primary()),
                     );
                     ui.label(
-                        RichText::new("Pega un enlace arriba y pulsa «Descargar» para empezar.")
+                        RichText::new(s.no_downloads_hint())
                             .small()
                             .color(text_secondary()),
                     );
@@ -724,14 +751,29 @@ impl DownRvApp {
         }
         let mut card_action: Option<QueueCardAction> = None;
         let fallback_out_dir = self.config.output_dir.clone();
+        let mut last_group: Option<String> = None;
         for task in &self.tasks {
+            if task.group != last_group {
+                if let Some(g) = &task.group {
+                    let total_g = self.tasks.iter().filter(|t| t.group.as_ref()==Some(g)).count();
+                    let done_g = self.tasks.iter().filter(|t| t.group.as_ref()==Some(g) && matches!(t.status, TaskStatus::Completed)).count();
+                    let pending_g = total_g.saturating_sub(done_g);
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(g.clone()).strong().color(text_primary()));
+                        ui.label(RichText::new(format!("• {} {}  ({} {})", pending_g, s.remaining(), total_g, s.playlist_items())).small().color(text_secondary()));
+                    });
+                    ui.add_space(2.0);
+                }
+                last_group = task.group.clone();
+            }
             grupo().show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 7.0;
                 fila_izquierda_derecha(
                     ui,
                     27.0,
                     |ui| {
-                        render_status_pill(ui, &task.status);
+                        render_status_pill_lang(ui, &task.status, self.config.language);
                         let short_title = truncate_text(&task.title, 62);
                         let r = ui.label(
                             RichText::new(short_title)
@@ -745,33 +787,33 @@ impl DownRvApp {
                     },
                     |ui| match &task.status {
                         TaskStatus::Pending | TaskStatus::Analyzing | TaskStatus::Downloading => {
-                            if ui.add(boton_destructivo("Cancelar")).clicked() {
+                            if ui.add(boton_destructivo(s.cancel())).clicked() {
                                 card_action = Some(QueueCardAction::Cancel(task.id));
                             }
-                            if ui.button("Pausar").clicked() {
+                            if ui.button(s.pause()).clicked() {
                                 card_action = Some(QueueCardAction::Pause(task.id));
                             }
                         }
                         TaskStatus::Paused => {
-                            if ui.add(boton_destructivo("Cancelar")).clicked() {
+                            if ui.add(boton_destructivo(s.cancel())).clicked() {
                                 card_action = Some(QueueCardAction::Cancel(task.id));
                             }
-                            if ui.add(boton_primario("Reanudar")).clicked() {
+                            if ui.add(boton_primario(s.resume())).clicked() {
                                 card_action = Some(QueueCardAction::Resume(task.id));
                             }
                         }
                         TaskStatus::Merging => {
-                            if ui.add(boton_destructivo("Cancelar")).clicked() {
+                            if ui.add(boton_destructivo(s.cancel())).clicked() {
                                 card_action = Some(QueueCardAction::Cancel(task.id));
                             }
                         }
                         TaskStatus::Completed => {
                             if let Some(p) = &task.output_path {
-                                if p.is_file() && ui.button("Reproducir").clicked() {
+                                if p.is_file() && ui.button(s.play()).clicked() {
                                     play_media_file(p);
                                 }
                             }
-                            if ui.button("Mostrar en carpeta").clicked() {
+                            if ui.button(if s.is_es(){"Mostrar en carpeta"} else {"Show in folder"}).clicked() {
                                 open_in_file_explorer(
                                     task.output_path.as_deref(),
                                     &fallback_out_dir,
@@ -814,14 +856,14 @@ impl DownRvApp {
                             }
                             TaskStatus::Paused => {
                                 let info = format!(
-                                    "{:.1}% • En pausa • {}",
-                                    task.progress.percent, fmt_short
+                                    "{:.1}% • {} • {}",
+                                    task.progress.percent, s.paused(), fmt_short
                                 );
                                 ui.label(RichText::new(info).small().color(color_warn()));
                             }
                             TaskStatus::Analyzing => {
                                 ui.label(
-                                    RichText::new(format!("Obteniendo datos… • {}", fmt_short))
+                                    RichText::new(format!("{} • {}", if s.is_es(){"Obteniendo datos…"} else {"Fetching info…"}, fmt_short))
                                         .small()
                                         .color(text_secondary()),
                                 );
@@ -989,21 +1031,24 @@ impl DownRvApp {
         });
     }
     fn render_settings_section(&mut self, ui: &mut egui::Ui) {
-        titulo_seccion(ui, "Apariencia");
+        let s = crate::ui::i18n::S::new(self.config.language);
+        titulo_seccion(ui, s.appearance());
         grupo().show(ui, |ui| {
             let mut commit_now = false;
             fila_izquierda_derecha(
                 ui,
                 28.0,
-                |ui| { ui.label("Tema"); },
+                |ui| { ui.label(s.theme()); },
                 |ui| {
                     let mut chosen = self.draft_config.theme_mode;
+                    let lang = self.config.language;
                     egui::ComboBox::from_id_source("settings_theme_combo")
-                        .selected_text(chosen.label())
+                        .selected_text(chosen.label(lang))
                         .width(140.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut chosen, crate::config::ThemeMode::Dark, crate::config::ThemeMode::Dark.label());
-                            ui.selectable_value(&mut chosen, crate::config::ThemeMode::Light, crate::config::ThemeMode::Light.label());
+                            ui.selectable_value(&mut chosen, crate::config::ThemeMode::Dark, crate::config::ThemeMode::Dark.label(lang));
+                            ui.selectable_value(&mut chosen, crate::config::ThemeMode::Light, crate::config::ThemeMode::Light.label(lang));
+                            ui.selectable_value(&mut chosen, crate::config::ThemeMode::System, crate::config::ThemeMode::System.label(lang));
                         });
                     if chosen != self.draft_config.theme_mode {
                         self.draft_config.theme_mode = chosen;
@@ -1013,10 +1058,33 @@ impl DownRvApp {
                     }
                 },
             );
+            ui.add_space(6.0);
+            linea_divisoria(ui);
+            ui.add_space(6.0);
+            fila_izquierda_derecha(
+                ui,
+                28.0,
+                |ui| { ui.label(s.language()); },
+                |ui| {
+                    let mut lang = self.draft_config.language;
+                    egui::ComboBox::from_id_source("settings_lang_combo")
+                        .selected_text(lang.label())
+                        .width(140.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut lang, crate::config::Language::Es, crate::config::Language::Es.label());
+                            ui.selectable_value(&mut lang, crate::config::Language::En, crate::config::Language::En.label());
+                        });
+                    if lang != self.draft_config.language {
+                        self.draft_config.language = lang;
+                        commit_now = true;
+                    }
+                },
+            );
             if commit_now { self.commit_draft_config(); }
         });
         ui.add_space(8.0);
-        titulo_seccion(ui, "Actualizaciones");
+        let s = crate::ui::i18n::S::new(self.config.language);
+        titulo_seccion(ui, s.updates());
         grupo().show(ui, |ui| {
             let mut commit_now = false;
             fila_izquierda_derecha(
@@ -1965,6 +2033,8 @@ impl DownRvApp {
                 urls: vec![url],
                 format: sel,
                 known_title: Some(meta.title),
+                group: None,
+                output_dir: None,
             });
             self.single_url_input.clear();
             self.analyzed_modal = None;

@@ -199,3 +199,97 @@ pub fn parse_ytdlp_json(raw_json: &str) -> Result<MediaMetadata> {
         formats,
     })
 }
+
+#[derive(Debug, Clone, Deserialize)]
+struct RawPlaylist {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    entries: Vec<RawPlaylistEntry>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RawPlaylistEntry {
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    webpage_url: Option<String>,
+    #[serde(default)]
+    ie_key: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct PlaylistEntry {
+    pub url: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct PlaylistMetadata {
+    pub title: String,
+    pub entries: Vec<PlaylistEntry>,
+}
+
+
+
+
+
+
+
+
+pub fn sanitize_folder_name(raw: &str) -> String {
+    let mut cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
+    while cleaned.contains("..") {
+        cleaned = cleaned.replace("..", "_");
+    }
+    let cleaned = cleaned.trim_matches(|c: char| c == '.' || c == ' ').to_string();
+    let trimmed: String = cleaned.chars().take(80).collect();
+    let trimmed = trimmed.trim().to_string();
+    if trimmed.is_empty() {
+        "Playlist".to_string()
+    } else {
+        trimmed
+    }
+}
+
+pub fn parse_ytdlp_playlist_json(raw_json: &str) -> Result<PlaylistMetadata> {
+    let raw: RawPlaylist = serde_json::from_str(raw_json)
+        .context("No se pudo deserializar el JSON de playlist devuelto por yt-dlp")?;
+    let title = raw
+        .title
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| raw.id.filter(|i| !i.trim().is_empty()))
+        .unwrap_or_else(|| "Playlist".to_string());
+    let mut entries = Vec::new();
+    for e in raw.entries {
+        let url = if let Some(w) = e.webpage_url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+            w
+        } else if let Some(u) = e.url.as_ref().filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+            u.clone()
+        } else if let Some(id) = e.id.as_ref().filter(|id| !id.trim().is_empty()) {
+            let ie = e.ie_key.as_deref().unwrap_or("").to_ascii_lowercase();
+            if ie.contains("youtube") || e.url.as_ref().map(|u| !u.contains("://")).unwrap_or(true) {
+                format!("https://www.youtube.com/watch?v={}", id.trim())
+            } else if let Some(u) = e.url.clone() {
+                u
+            } else {
+                continue;
+            }
+        } else {
+            continue;
+        };
+        let t = e.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "Video".to_string());
+        entries.push(PlaylistEntry { url, title: t });
+    }
+    Ok(PlaylistMetadata { title, entries })
+}

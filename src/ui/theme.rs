@@ -50,10 +50,14 @@ const LIGHT: Palette = Palette {
 };
 static THEME_MODE: AtomicU8 = AtomicU8::new(0);
 pub fn set_theme_mode(mode: ThemeMode) {
-    THEME_MODE.store(match mode { ThemeMode::Dark => 0, ThemeMode::Light => 1 }, Ordering::Relaxed);
+    let resolved = match mode.resolved() {
+        crate::config::ResolvedTheme::Dark => 0,
+        crate::config::ResolvedTheme::Light => 1,
+    };
+    THEME_MODE.store(resolved, Ordering::Relaxed);
 }
-pub fn current_theme_mode() -> ThemeMode {
-    match THEME_MODE.load(Ordering::Relaxed) { 1 => ThemeMode::Light, _ => ThemeMode::Dark }
+pub fn is_dark() -> bool {
+    THEME_MODE.load(Ordering::Relaxed) == 0
 }
 pub fn palette() -> Palette {
     match THEME_MODE.load(Ordering::Relaxed) { 1 => LIGHT, _ => DARK }
@@ -80,9 +84,10 @@ pub fn aplicar_tema(ctx: &egui::Context) {
     let card_radius = Rounding::same(10.0);
     let p = palette();
     let hairline = Stroke::new(0.75_f32, p.hairline);
-    let mut visuals = match current_theme_mode() {
-        ThemeMode::Dark => egui::Visuals::dark(),
-        ThemeMode::Light => egui::Visuals::light(),
+    let mut visuals = if is_dark() {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
     };
     visuals.panel_fill = p.bg_window;
     visuals.window_fill = p.bg_group;
@@ -404,18 +409,19 @@ pub fn barra_progreso(ui: &mut egui::Ui, fraction: f32, fill_color: Color32) {
         }
     }
 }
-pub fn render_status_pill(ui: &mut egui::Ui, status: &TaskStatus) {
-    let (accent, label) = match status {
-        TaskStatus::Pending => (text_secondary(), "En cola"),
-        TaskStatus::Analyzing => (accent(), "Preparando"),
-        TaskStatus::Downloading => (accent(), "Descargando"),
-        TaskStatus::Paused => (color_warn(), "Pausado"),
-        TaskStatus::Merging => (color_warn(), "Procesando"),
-        TaskStatus::Completed => (color_ok(), "Completado"),
-        TaskStatus::Cancelled => (color_warn(), "Cancelado"),
+pub fn render_status_pill_lang(ui: &mut egui::Ui, status: &TaskStatus, lang: crate::config::Language) {
+    let es = matches!(lang, crate::config::Language::Es);
+    let (accent_color, label) = match status {
+        TaskStatus::Pending => (text_secondary(), if es { "En cola" } else { "Queued" }),
+        TaskStatus::Analyzing => (accent(), if es { "Preparando" } else { "Preparing" }),
+        TaskStatus::Downloading => (accent(), if es { "Descargando" } else { "Downloading" }),
+        TaskStatus::Paused => (color_warn(), if es { "Pausado" } else { "Paused" }),
+        TaskStatus::Merging => (color_warn(), if es { "Procesando" } else { "Processing" }),
+        TaskStatus::Completed => (color_ok(), if es { "Completado" } else { "Completed" }),
+        TaskStatus::Cancelled => (color_warn(), if es { "Cancelado" } else { "Cancelled" }),
         TaskStatus::Failed(_) => (color_err(), "Error"),
     };
-    render_custom_pill(ui, label, accent);
+    render_custom_pill(ui, label, accent_color);
 }
 pub fn render_custom_pill(ui: &mut egui::Ui, label: &str, accent: Color32) {
     let bg = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 28);

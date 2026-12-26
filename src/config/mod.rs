@@ -6,18 +6,76 @@ use directories::{ProjectDirs, UserDirs};
 use serde::{Deserialize, Serialize};
 pub const DEFAULT_FILENAME_TEMPLATE: &str = "%(title).120B [%(id)s].%(ext)s";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Language {
+    #[default]
+    Es,
+    En,
+}
+impl Language {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Es => "Español",
+            Self::En => "English",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ThemeMode {
     #[default]
     Dark,
     Light,
+    System,
 }
 impl ThemeMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Dark => "Oscuro",
-            Self::Light => "Claro",
+    pub fn label(self, lang: Language) -> &'static str {
+        match (self, lang) {
+            (Self::Dark, Language::Es) => "Oscuro",
+            (Self::Dark, Language::En) => "Dark",
+            (Self::Light, Language::Es) => "Claro",
+            (Self::Light, Language::En) => "Light",
+            (Self::System, Language::Es) => "Sistema",
+            (Self::System, Language::En) => "System",
         }
     }
+    pub fn resolved(self) -> ResolvedTheme {
+        match self {
+            Self::Dark => ResolvedTheme::Dark,
+            Self::Light => ResolvedTheme::Light,
+            Self::System => detect_system_theme(),
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResolvedTheme {
+    Dark,
+    Light,
+}
+fn detect_system_theme() -> ResolvedTheme {
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::Command;
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let out = Command::new("reg")
+            .args([
+                "query",
+                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                "/v",
+                "AppsUseLightTheme",
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        if let Ok(out) = out {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if text.contains("0x0") {
+                return ResolvedTheme::Dark;
+            }
+            if text.contains("0x1") {
+                return ResolvedTheme::Light;
+            }
+        }
+    }
+    ResolvedTheme::Dark
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
@@ -35,6 +93,8 @@ pub struct AppConfig {
     pub theme_mode: ThemeMode,
     #[serde(default = "default_check_updates_on_start")]
     pub check_updates_on_start: bool,
+    #[serde(default)]
+    pub language: Language,
 }
 fn default_check_updates_on_start() -> bool {
     true
@@ -55,8 +115,9 @@ impl Default for AppConfig {
             download_timeout_secs: 3600,
             auto_cleanup_part_files: true,
             accepted_terms: false,
-            theme_mode: ThemeMode::Dark,
+            theme_mode: ThemeMode::System,
             check_updates_on_start: default_check_updates_on_start(),
+            language: Language::Es,
         }
     }
 }
@@ -120,6 +181,7 @@ impl AppConfig {
             accepted_terms: self.accepted_terms,
             theme_mode: self.theme_mode,
             check_updates_on_start: self.check_updates_on_start,
+            language: self.language,
         }
     }
     pub fn save(&self) -> Result<()> {

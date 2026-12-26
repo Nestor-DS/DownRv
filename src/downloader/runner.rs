@@ -80,6 +80,42 @@ pub async fn probe_metadata(
     let json_text = String::from_utf8_lossy(&output.stdout);
     parse_ytdlp_json(&json_text)
 }
+
+pub async fn probe_playlist(
+    yt_dlp_path: &Path,
+    raw_url: &str,
+    timeout_secs: u64,
+) -> Result<crate::downloader::formats::PlaylistMetadata> {
+    if !yt_dlp_path.is_file() {
+        bail!(
+            "No se encontró yt-dlp.exe en {:?}. Configura o instala los motores primero.",
+            yt_dlp_path
+        );
+    }
+    let args = crate::downloader::validation::build_playlist_probe_args(raw_url)?;
+    let mut cmd = hidden_tokio_command(yt_dlp_path);
+    cmd.args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let effective_timeout = Duration::from_secs(timeout_secs.clamp(15, 180));
+    info!("Analizando playlist: {}", raw_url);
+    let output = tokio::time::timeout(effective_timeout, cmd.output())
+        .await
+        .map_err(|_| anyhow!("Tiempo de espera agotado al analizar la playlist"))?
+        .context("Fallo al lanzar el proceso yt-dlp para análisis de playlist")?;
+    if !output.status.success() {
+        let stderr_msg = String::from_utf8_lossy(&output.stderr);
+        let concise_err = stderr_msg
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("Error desconocido de yt-dlp");
+        bail!("yt-dlp no pudo analizar la playlist: {}", concise_err.trim());
+    }
+    let json_text = String::from_utf8_lossy(&output.stdout);
+    crate::downloader::formats::parse_ytdlp_playlist_json(&json_text)
+}
 pub async fn execute_download<F>(
     raw_url: &str,
     selection: &FormatSelection,

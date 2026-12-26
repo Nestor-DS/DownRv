@@ -33,14 +33,18 @@ pub enum TaskStatus {
 }
 impl TaskStatus {
     pub fn label(&self) -> &'static str {
+        self.label_lang(crate::config::Language::Es)
+    }
+    pub fn label_lang(&self, lang: crate::config::Language) -> &'static str {
+        let es = matches!(lang, crate::config::Language::Es);
         match self {
-            Self::Pending => "Pendiente",
-            Self::Analyzing => "Analizando",
-            Self::Downloading => "Descargando",
-            Self::Paused => "Pausado",
-            Self::Merging => "Fusionando",
-            Self::Completed => "Completado",
-            Self::Cancelled => "Cancelado",
+            Self::Pending => if es { "Pendiente" } else { "Pending" },
+            Self::Analyzing => if es { "Analizando" } else { "Analyzing" },
+            Self::Downloading => if es { "Descargando" } else { "Downloading" },
+            Self::Paused => if es { "Pausado" } else { "Paused" },
+            Self::Merging => if es { "Fusionando" } else { "Merging" },
+            Self::Completed => if es { "Completado" } else { "Completed" },
+            Self::Cancelled => if es { "Cancelado" } else { "Cancelled" },
             Self::Failed(_) => "Error",
         }
     }
@@ -64,6 +68,7 @@ pub struct QueueTask {
     pub progress: DownloadProgress,
     pub output_path: Option<PathBuf>,
     pub created_at: String,
+    pub group: Option<String>,
 }
 struct ActiveTaskHandle {
     token: CancellationToken,
@@ -75,6 +80,7 @@ struct PausedTaskSnapshot {
     title: String,
     format: FormatSelection,
     tracked_paths: Vec<PathBuf>,
+    group: Option<String>,
 }
 #[derive(Debug)]
 pub enum UiCommand {
@@ -94,6 +100,12 @@ pub enum UiCommand {
         urls: Vec<String>,
         format: FormatSelection,
         known_title: Option<String>,
+        group: Option<String>,
+        output_dir: Option<PathBuf>,
+    },
+    EnqueuePlaylist {
+        url: String,
+        format: FormatSelection,
     },
     PauseTask {
         task_id: Uuid,
@@ -162,7 +174,9 @@ fn spawn_download_worker(
     initial_title: String,
     needs_title_probe: bool,
     task_fmt: FormatSelection,
-    task_cfg: AppConfig,
+    mut task_cfg: AppConfig,
+    group: Option<String>,
+    output_dir_override: Option<PathBuf>,
     sem: Arc<Semaphore>,
     active_map: Arc<Mutex<HashMap<Uuid, ActiveTaskHandle>>>,
     paused_map: Arc<Mutex<HashMap<Uuid, PausedTaskSnapshot>>>,
@@ -170,6 +184,9 @@ fn spawn_download_worker(
     tx: UnboundedSender<WorkerEvent>,
     ctx_ref: Arc<Mutex<Option<egui::Context>>>,
 ) {
+    if let Some(dir) = output_dir_override {
+        task_cfg.output_dir = dir;
+    }
     let token = CancellationToken::new();
     let pause_flag = Arc::new(AtomicBool::new(false));
     if let Ok(mut map) = active_map.lock() {
@@ -194,6 +211,7 @@ fn spawn_download_worker(
                             title: initial_title.clone(),
                             format: task_fmt,
                             tracked_paths: Vec::new(),
+                            group: group.clone(),
                         });
                     }
                     emit_event(&tx, &ctx_ref, WorkerEvent::TaskStatusChanged {
@@ -253,6 +271,7 @@ fn spawn_download_worker(
                             title: resolved_title.clone(),
                             format: task_fmt,
                             tracked_paths: Vec::new(),
+                            group: group.clone(),
                         },
                     );
                 }
@@ -376,6 +395,7 @@ fn spawn_download_worker(
                             title: resolved_title.clone(),
                             format: task_fmt,
                             tracked_paths,
+                            group: group.clone(),
                         },
                     );
                 }
@@ -579,6 +599,8 @@ pub fn spawn_queue_coordinator(
                     urls,
                     format,
                     known_title,
+                    group,
+                    output_dir,
                 } => {
                     let single_known = if urls.len() == 1 { known_title } else { None };
                     for url in urls {
@@ -593,6 +615,7 @@ pub fn spawn_queue_coordinator(
                             progress: DownloadProgress::default(),
                             output_path: None,
                             created_at: Local::now().format("%H:%M:%S").to_string(),
+                            group: group.clone(),
                         };
                         emit_event(&evt_tx, &repaint_ctx, WorkerEvent::TaskAdded(task));
                         spawn_download_worker(
@@ -602,6 +625,8 @@ pub fn spawn_queue_coordinator(
                             single_known.is_none(),
                             format.clone(),
                             config.clone(),
+                            group.clone(),
+                            output_dir.clone(),
                             Arc::clone(&semaphore),
                             Arc::clone(&active_map),
                             Arc::clone(&paused_map),
@@ -610,6 +635,70 @@ pub fn spawn_queue_coordinator(
                             Arc::clone(&repaint_ctx),
                         );
                     }
+                }
+                UiCommand::EnqueuePlaylist { url, format } => {
+                    let yt_path = config.yt_dlp_path.clone();
+                    let cfg = config.clone();
+                    let tx = evt_tx.clone();
+                    let ctx_ref = Arc::clone(&repaint_ctx);
+                    let sem = Arc::clone(&semaphore);
+                    let active = Arc::clone(&active_map);
+                    let paused = Arc::clone(&paused_map);
+                    let store = history_store.clone();
+                    tokio::spawn(async move {
+                        emit_event(&tx, &ctx_ref, WorkerEvent::Notification { is_error: false, message: "Analizando playlist...".to_string() });
+                        match crate::downloader::runner::probe_playlist(&yt_path, &url, 120).await {
+                            Ok(pl) => {
+                                let folder_name = crate::downloader::formats::sanitize_folder_name(&pl.title);
+                                let out_dir = cfg.output_dir.join(&folder_name);
+                                if let Err(e) = std::fs::create_dir_all(&out_dir) {
+                                    emit_event(&tx, &ctx_ref, WorkerEvent::Notification { is_error: true, message: format!("No se pudo crear la carpeta de playlist: {}", e) });
+                                    return;
+                                }
+                                if pl.entries.is_empty() {
+                                    emit_event(&tx, &ctx_ref, WorkerEvent::Notification { is_error: true, message: "La playlist no contiene videos.".to_string() });
+                                    return;
+                                }
+                                let group_name = pl.title.clone();
+                                let total = pl.entries.len();
+                                for entry in pl.entries {
+                                    let task_id = Uuid::new_v4();
+                                    let task = QueueTask {
+                                        id: task_id,
+                                        url: entry.url.clone(),
+                                        title: entry.title.clone(),
+                                        format_selection: format.clone(),
+                                        status: TaskStatus::Pending,
+                                        progress: DownloadProgress::default(),
+                                        output_path: None,
+                                        created_at: Local::now().format("%H:%M:%S").to_string(),
+                                        group: Some(group_name.clone()),
+                                    };
+                                    emit_event(&tx, &ctx_ref, WorkerEvent::TaskAdded(task));
+                                    spawn_download_worker(
+                                        task_id,
+                                        entry.url,
+                                        entry.title,
+                                        false,
+                                        format.clone(),
+                                        cfg.clone(),
+                                        Some(group_name.clone()),
+                                        Some(out_dir.clone()),
+                                        Arc::clone(&sem),
+                                        Arc::clone(&active),
+                                        Arc::clone(&paused),
+                                        store.clone(),
+                                        tx.clone(),
+                                        Arc::clone(&ctx_ref),
+                                    );
+                                }
+                                emit_event(&tx, &ctx_ref, WorkerEvent::Notification { is_error: false, message: format!("Playlist \"{}\": {} elementos en cola.", group_name, total) });
+                            }
+                            Err(e) => {
+                                emit_event(&tx, &ctx_ref, WorkerEvent::Notification { is_error: true, message: format!("No se pudo leer la playlist: {:#}", e) });
+                            }
+                        }
+                    });
                 }
                 UiCommand::PauseTask { task_id } => {
                     if let Ok(map) = active_map.lock() {
@@ -640,6 +729,8 @@ pub fn spawn_queue_coordinator(
                             needs_probe,
                             snap.format,
                             config.clone(),
+                            snap.group.clone(),
+                            None,
                             Arc::clone(&semaphore),
                             Arc::clone(&active_map),
                             Arc::clone(&paused_map),
