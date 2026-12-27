@@ -51,31 +51,34 @@ pub enum ResolvedTheme {
     Light,
 }
 fn detect_system_theme() -> ResolvedTheme {
-    #[cfg(target_os = "windows")]
-    {
-        use std::process::Command;
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let out = Command::new("reg")
-            .args([
-                "query",
-                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                "/v",
-                "AppsUseLightTheme",
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
-        if let Ok(out) = out {
-            let text = String::from_utf8_lossy(&out.stdout);
-            if text.contains("0x0") {
-                return ResolvedTheme::Dark;
-            }
-            if text.contains("0x1") {
-                return ResolvedTheme::Light;
+    static CACHED: std::sync::OnceLock<ResolvedTheme> = std::sync::OnceLock::new();
+    *CACHED.get_or_init(|| {
+        #[cfg(target_os = "windows")]
+        {
+            use std::process::Command;
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            let out = Command::new("reg")
+                .args([
+                    "query",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "/v",
+                    "AppsUseLightTheme",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+            if let Ok(out) = out {
+                let text = String::from_utf8_lossy(&out.stdout);
+                if text.contains("0x0") {
+                    return ResolvedTheme::Dark;
+                }
+                if text.contains("0x1") {
+                    return ResolvedTheme::Light;
+                }
             }
         }
-    }
-    ResolvedTheme::Dark
+        ResolvedTheme::Dark
+    })
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {

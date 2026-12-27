@@ -5,6 +5,12 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 use regex::Regex;
 use sha2::{Digest, Sha256};
+
+fn sha256_line_re(target_filename: &str) -> Result<Regex> {
+    let escaped = regex::escape(target_filename);
+    let pattern = format!(r"(?m)^([a-fA-F0-9]{{64}})\s+\*?{}\s*$", escaped);
+    Regex::new(&pattern).context("Error compilando regex de manifiesto SHA-256")
+}
 use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{info, warn};
@@ -102,9 +108,7 @@ pub async fn check_binaries(yt_dlp_path: &Path, ffmpeg_path: &Path) -> BinariesS
     }
 }
 pub fn parse_sha256_from_manifest(manifest_text: &str, target_filename: &str) -> Result<String> {
-    let escaped = regex::escape(target_filename);
-    let pattern = format!(r"(?m)^([a-fA-F0-9]{{64}})\s+\*?{}\s*$", escaped);
-    let re = Regex::new(&pattern).context("Error compilando regex de manifiesto SHA-256")?;
+    let re = sha256_line_re(target_filename)?;
     if let Some(caps) = re.captures(manifest_text) {
         if let Some(m) = caps.get(1) {
             return Ok(m.as_str().to_ascii_lowercase());

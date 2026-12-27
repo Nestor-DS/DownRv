@@ -46,7 +46,7 @@ fn main() -> Result<()> {
         .build()
         .context("No se pudo inicializar el runtime asíncrono Tokio")?;
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel::<UiCommand>();
-    let (evt_tx, evt_rx) = tokio::sync::mpsc::unbounded_channel::<WorkerEvent>();
+    let (evt_tx, evt_rx) = tokio::sync::mpsc::channel::<WorkerEvent>(1024);
     let repaint_slot: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
     spawn_queue_coordinator(
         tokio_rt.handle(),

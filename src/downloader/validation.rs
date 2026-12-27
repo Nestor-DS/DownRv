@@ -1,10 +1,24 @@
 use std::ffi::OsString;
 use std::net::IpAddr;
+use std::sync::OnceLock;
 use regex::Regex;
 use thiserror::Error;
 use url::{Host, Url};
 use crate::config::{sanitize_filename_template, strip_extended_win_prefix, AppConfig};
 use crate::downloader::formats::FormatSelection;
+
+fn url_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"^https?://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/[^\s]*)?$")
+            .expect("Regex estático de URL válido")
+    })
+}
+
+fn format_id_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9._+-]{1,40}$").expect("Regex de format_id válido"))
+}
 const MAX_URL_LENGTH: usize = 2048;
 #[derive(Debug, Error, PartialEq, Eq, Clone)]
 pub enum ValidationError {
@@ -66,9 +80,7 @@ pub fn validate_single_url(raw: &str) -> Result<String, ValidationError> {
     if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(ValidationError::ForbiddenControlChars);
     }
-    let url_re = Regex::new(r"^https?://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/[^\s]*)?$")
-        .expect("Regex estático de URL válido");
-    if !url_re.is_match(trimmed) {
+    if !url_re().is_match(trimmed) {
         return Err(ValidationError::RegexMismatch);
     }
     let parsed =
@@ -129,8 +141,7 @@ pub fn validate_url_batch(multiline_input: &str) -> BatchValidationResult {
     result
 }
 pub fn validate_format_id(format_id: &str) -> Result<(), ValidationError> {
-    let fmt_re = Regex::new(r"^[A-Za-z0-9._+-]{1,40}$").expect("Regex de format_id válido");
-    if fmt_re.is_match(format_id) && !format_id.starts_with('-') {
+    if format_id_re().is_match(format_id) && !format_id.starts_with('-') {
         Ok(())
     } else {
         Err(ValidationError::InvalidFormatId(format_id.to_string()))
