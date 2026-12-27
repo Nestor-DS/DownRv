@@ -214,3 +214,12 @@ async fn test_read_lossy_line_handles_windows_cp1252_non_utf8_bytes() {
     let eof = read_lossy_line(&mut reader, &mut buf).await.unwrap();
     assert!(eof.is_none());
 }
+#[test]
+fn test_is_retryable_403_detects_youtube_media_forbidden() {
+    use crate::downloader::runner::is_retryable_403;
+    assert!(is_retryable_403(&[
+        "ERROR: unable to download video data: HTTP Error 403: Forbidden".into()
+    ]));
+    assert!(is_retryable_403(&["HTTP Error 403: Forbidden".into()]));
+    assert!(!is_retryable_403(&["ERROR: unsupported format".into()]));
+}

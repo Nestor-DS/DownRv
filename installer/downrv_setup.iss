@@ -1,6 +1,3 @@
-; Script Inno Setup 6+ para generar instalador Windows 10/11 x64 de downRv
-; Compilar tras ejecutar `cargo build --release` y colocar yt-dlp.exe + ffmpeg.exe en .\resources\
-
 #define MyAppName "downRv"
 #define MyAppVersion "0.1.1"
 #define MyAppPublisher "downRv Engineering"

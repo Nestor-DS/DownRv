@@ -75,4 +75,7 @@ impl S {
     pub fn playlist_items(self) -> &'static str { if self.is_es() { "elementos" } else { "items" } }
     pub fn remaining(self) -> &'static str { if self.is_es() { "restantes" } else { "remaining" } }
     pub fn of(self) -> &'static str { if self.is_es() { "de" } else { "of" } }
+    pub fn pause_all(self) -> &'static str { if self.is_es() { "Pausar todo" } else { "Pause all" } }
+    pub fn cancel_all(self) -> &'static str { if self.is_es() { "Detener todo" } else { "Stop all" } }
+    pub fn list_label(self) -> &'static str { if self.is_es() { "Lista" } else { "List" } }
 }

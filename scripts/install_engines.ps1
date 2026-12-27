@@ -1,16 +1,4 @@
-﻿<#
-.SYNOPSIS
-    Verifica, descarga e instala yt-dlp.exe y ffmpeg.exe (x64) para downRv en Windows 10/11
-    con validación criptográfica SHA-256 contra fuentes oficiales.
-
-.DESCRIPTION
-    - yt-dlp.exe se obtiene desde GitHub Releases oficial (yt-dlp/yt-dlp) y se valida contra SHA2-256SUMS.
-    - ffmpeg.exe y ffprobe.exe se obtienen desde gyan.dev (mirror oficial listado en ffmpeg.org) o BtbN
-      y se validan contra su hash SHA-256 oficial antes de extraer los ejecutables.
-    - Actualiza o genera %APPDATA%\downRv\config.json con las rutas verificadas.
-#>
-
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$InstallDir = "$env:LOCALAPPDATA\downRv\bin",
     [string]$ConfigDir  = "$env:APPDATA\downRv",
@@ -20,7 +8,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# Forzar TLS 1.2 / 1.3 para descargas HTTPS seguras en Windows PowerShell 5.1 y pwsh 7+
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
 
 function Write-Step {
@@ -65,7 +52,6 @@ function Test-BinaryVersion {
     return $null
 }
 
-# 1. Crear directorios de instalación y configuración
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
 
@@ -73,7 +59,6 @@ $YtDlpPath   = Join-Path $InstallDir "yt-dlp.exe"
 $FfmpegPath  = Join-Path $InstallDir "ffmpeg.exe"
 $FfprobePath = Join-Path $InstallDir "ffprobe.exe"
 
-# 2. Verificar / Instalar yt-dlp.exe
 $ytVersion = Test-BinaryVersion -BinaryPath $YtDlpPath -VersionArgs @("--version")
 if ($ytVersion -and -not $ForceReinstall) {
     Write-Step "yt-dlp.exe ya está instalado (versión: $ytVersion) en '$YtDlpPath'"
@@ -106,7 +91,6 @@ if ($ytVersion -and -not $ForceReinstall) {
     Write-Step "yt-dlp.exe instalado correctamente (versión: $ytVersion)"
 }
 
-# 3. Verificar / Instalar ffmpeg.exe (build oficial Windows x64 de BtbN/FFmpeg-Builds con respaldo gyan.dev)
 $ffVersion = Test-BinaryVersion -BinaryPath $FfmpegPath -VersionArgs @("-version")
 if ($ffVersion -and -not $ForceReinstall) {
     Write-Step "ffmpeg.exe ya está instalado ($ffVersion) en '$FfmpegPath'"
@@ -166,7 +150,6 @@ if ($ffVersion -and -not $ForceReinstall) {
     Write-Step "ffmpeg.exe instalado correctamente ($ffVersion)"
 }
 
-# 4. Escribir / actualizar rutas locales en %APPDATA%\downRv\config.json sin pisar preferencias existentes
 $ConfigFile = Join-Path $ConfigDir "config.json"
 $DefaultDownloads = Join-Path $env:USERPROFILE "Downloads\downRv"
 New-Item -ItemType Directory -Path $DefaultDownloads -Force | Out-Null

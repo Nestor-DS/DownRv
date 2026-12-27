@@ -315,8 +315,17 @@ impl DownRvApp {
                 titulo_seccion(ui, &title);
             },
             |ui| {
+                let can_pause_all = self.tasks.iter().any(|t| matches!(t.status, TaskStatus::Downloading | TaskStatus::Analyzing | TaskStatus::Merging | TaskStatus::Pending));
+                let can_cancel_all = self.tasks.iter().any(|t| t.status.is_unfinished());
+                if ui.add_enabled(can_pause_all, egui::Button::new(s.pause_all()).small()).clicked() {
+                    let _ = self.cmd_tx.send(UiCommand::PauseAll);
+                }
+                if ui.add_enabled(can_cancel_all, egui::Button::new(s.cancel_all()).small()).clicked() {
+                    let _ = self.cmd_tx.send(UiCommand::CancelAll);
+                }
                 if has_completed && ui.small_button(if s.is_es(){"Borrar completadas"} else {"Clear completed"}).clicked() {
                     self.tasks.retain(|t| t.status.is_unfinished());
+                    self.rebuild_task_index();
                 }
             },
         );
@@ -344,20 +353,28 @@ impl DownRvApp {
         let fallback_out_dir = self.config.output_dir.clone();
         let mut last_group: Option<String> = None;
         for task in &self.tasks {
+            let in_group = task.group.is_some();
             if task.group != last_group {
                 if let Some(g) = &task.group {
-                    let total_g = self.tasks.iter().filter(|t| t.group.as_ref()==Some(g)).count();
-                    let done_g = self.tasks.iter().filter(|t| t.group.as_ref()==Some(g) && matches!(t.status, TaskStatus::Completed)).count();
+                    let mut total_g = 0usize;
+                    let mut done_g = 0usize;
+                    for t in &self.tasks {
+                        if t.group.as_ref() == Some(g) {
+                            total_g += 1;
+                            if matches!(t.status, TaskStatus::Completed) { done_g += 1; }
+                        }
+                    }
                     let pending_g = total_g.saturating_sub(done_g);
-                    ui.add_space(4.0);
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(g.clone()).strong().color(text_primary()));
+                        ui.label(RichText::new(format!("{} {{{}}}", s.list_label(), g)).strong().color(text_primary()));
                         ui.label(RichText::new(format!("• {} {}  ({} {})", pending_g, s.remaining(), total_g, s.playlist_items())).small().color(text_secondary()));
                     });
                     ui.add_space(2.0);
                 }
                 last_group = task.group.clone();
             }
+            let mut render_card = |ui: &mut egui::Ui| {
             grupo().show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 7.0;
                 fila_izquierda_derecha(
@@ -513,6 +530,17 @@ impl DownRvApp {
                     },
                 );
             });
+            };
+            if in_group {
+                ui.horizontal(|ui| {
+                    ui.add_space(18.0);
+                    ui.vertical(|ui| {
+                        render_card(ui);
+                    });
+                });
+            } else {
+                render_card(ui);
+            }
         }
         if let Some(action) = card_action {
             let cmd = match action {

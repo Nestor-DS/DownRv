@@ -74,6 +74,8 @@ pub enum UiCommand {
     PauseTask { task_id: Uuid },
     ResumeTask { task_id: Uuid },
     CancelTask { task_id: Uuid },
+    PauseAll,
+    CancelAll,
     UpdateConfig(AppConfig),
     CheckForUpdates,
     CleanupOrphansNow,

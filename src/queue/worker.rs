@@ -32,6 +32,7 @@ struct PausedTaskSnapshot {
     format: FormatSelection,
     tracked_paths: Vec<PathBuf>,
     group: Option<String>,
+    output_dir: Option<PathBuf>,
 }
 
 fn emit_event(
@@ -85,8 +86,8 @@ fn spawn_download_worker(
     tx: tokio::sync::mpsc::Sender<WorkerEvent>,
     ctx_ref: Arc<Mutex<Option<egui::Context>>>,
 ) {
-    if let Some(dir) = output_dir_override {
-        task_cfg.output_dir = dir;
+    if let Some(ref dir) = output_dir_override {
+        task_cfg.output_dir = dir.clone();
     }
     let token = CancellationToken::new();
     let pause_flag = Arc::new(AtomicBool::new(false));
@@ -113,6 +114,7 @@ fn spawn_download_worker(
                             format: task_fmt,
                             tracked_paths: Vec::new(),
                             group: group.clone(),
+                            output_dir: output_dir_override.clone(),
                         });
                     }
                     emit_event(&tx, &ctx_ref, WorkerEvent::TaskStatusChanged {
@@ -173,6 +175,7 @@ fn spawn_download_worker(
                             format: task_fmt,
                             tracked_paths: Vec::new(),
                             group: group.clone(),
+                            output_dir: output_dir_override.clone(),
                         },
                     );
                 }
@@ -297,6 +300,7 @@ fn spawn_download_worker(
                             format: task_fmt,
                             tracked_paths,
                             group: group.clone(),
+                            output_dir: output_dir_override.clone(),
                         },
                     );
                 }
@@ -651,7 +655,7 @@ pub fn spawn_queue_coordinator(
                             snap.format,
                             config.clone(),
                             snap.group.clone(),
-                            None,
+                            snap.output_dir.clone(),
                             Arc::clone(&semaphore),
                             Arc::clone(&active_map),
                             Arc::clone(&paused_map),
@@ -691,6 +695,43 @@ pub fn spawn_queue_coordinator(
                             )
                             .await;
                         }
+                    }
+                }
+                UiCommand::PauseAll => {
+                    if let Ok(map) = active_map.lock() {
+                        for handle in map.values() {
+                            handle.pause_flag.store(true, Ordering::SeqCst);
+                            handle.token.cancel();
+                        }
+                    }
+                }
+                UiCommand::CancelAll => {
+                    if let Ok(map) = active_map.lock() {
+                        for handle in map.values() {
+                            handle.pause_flag.store(false, Ordering::SeqCst);
+                            handle.token.cancel();
+                        }
+                    }
+                    let snaps: Vec<(Uuid, PausedTaskSnapshot)> = if let Ok(mut pmap) = paused_map.lock() {
+                        pmap.drain().collect()
+                    } else {
+                        Vec::new()
+                    };
+                    for (task_id, snap) in snaps {
+                        let _ = cleanup_task_artifacts(&config.output_dir, &snap.tracked_paths);
+                        finish_task_and_persist(
+                            task_id,
+                            &snap.url,
+                            snap.title,
+                            &snap.format,
+                            None,
+                            TaskStatus::Cancelled,
+                            &history_store,
+                            &active_map,
+                            &evt_tx,
+                            &repaint_ctx,
+                        )
+                        .await;
                     }
                 }
                 UiCommand::CheckForUpdates => {
